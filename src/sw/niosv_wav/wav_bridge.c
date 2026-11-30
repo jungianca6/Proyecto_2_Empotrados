@@ -7,6 +7,12 @@
 #define LEDS        REG32(0x00020040u)
 #define HEX_DISPLAY REG32(0x00020050u)
 #define SWITCHES    REG32(0x00020060u)
+#define BTN_IRQ_MASK REG32(0x00020078u)
+#define BTN_EDGE     REG32(0x0002007Cu)
+
+#define KEY_PLAY_PAUSE 0x02u
+#define BUTTON_IRQ_CAUSE 0x80000010u
+
 #define DSP(off)    REG32(0x00020100u + (off))
 
 #define DSP_CONTROL DSP(0x00)
@@ -37,6 +43,68 @@ void trap_report(uint32_t cause, uint32_t pc)
     LEDS = 0x200u;
 
     while (1) { }
+}
+
+static volatile uint32_t button_events = 0;
+static uint32_t last_button_tick = 0;
+
+/* Rutina de interrupcion Bare Metal. */
+void __attribute__((interrupt("machine"), aligned(4)))
+player_irq_handler(void)
+{
+    uint32_t cause;
+
+    __asm__ volatile ("csrr %0, mcause" : "=r"(cause));
+
+    if (cause != BUTTON_IRQ_CAUSE) {
+        uint32_t pc;
+        __asm__ volatile ("csrr %0, mepc" : "=r"(pc));
+        trap_report(cause, pc);
+        return;
+    }
+
+    uint32_t captured = BTN_EDGE;
+
+    /* Reconocer la interrupcion del PIO. */
+    BTN_EDGE = 0;
+    barrier();
+
+    uint32_t now = MTIME;
+
+    /* Antirrebote de 50 ms. */
+    if ((uint32_t)(now - last_button_tick) >= 2500000u) {
+        button_events |= captured & KEY_PLAY_PAUSE;
+        last_button_tick = now;
+    }
+}
+
+static void buttons_setup(void)
+{
+    __asm__ volatile ("csrci mstatus, 8" ::: "memory");
+
+    BTN_IRQ_MASK = 0;
+    BTN_EDGE = 0;
+
+    button_events = 0;
+    last_button_tick = MTIME - 2500000u;
+
+    uintptr_t handler = (uintptr_t)player_irq_handler;
+
+    __asm__ volatile (
+        "csrw mtvec, %0" :: "r"(handler) : "memory"
+    );
+
+    BTN_IRQ_MASK = KEY_PLAY_PAUSE;
+
+    uint32_t irq_mask = 1u << 16;
+
+    barrier();
+
+    __asm__ volatile (
+        "csrw mie, %0" :: "r"(irq_mask) : "memory"
+    );
+
+    __asm__ volatile ("csrsi mstatus, 8" ::: "memory");
 }
 
 /* Patrones de siete segmentos activos en bajo. */
@@ -81,6 +149,59 @@ static void stop_dsp(void)
     /* Esperar a que el secuenciador termine una operación pendiente. */
     uint32_t t0 = MTIME;
     while ((uint32_t)(MTIME - t0) < 50000u) { }
+}
+
+static void process_buttons(void)
+{
+    uint32_t events;
+    uint32_t previous_status;
+
+    /* Lectura y limpieza atomica respecto a la ISR. */
+    __asm__ volatile (
+        "csrrci %0, mstatus, 8"
+        : "=r"(previous_status)
+        :
+        : "memory"
+    );
+
+    events = button_events;
+    button_events = 0;
+
+    if (previous_status & 8u) {
+        __asm__ volatile ("csrsi mstatus, 8" ::: "memory");
+    }
+
+    if (!(events & KEY_PLAY_PAUSE))
+        return;
+
+    if (CTRL->state == ST_PLAYING) {
+
+        stop_dsp();
+
+        CTRL->pcm_rd = DSP_PCM_RD;
+
+        if (CTRL->sample_rate != 0) {
+            CTRL->elapsed_sec =
+                DSP_COUNT / CTRL->sample_rate;
+
+            display_time(CTRL->elapsed_sec);
+        }
+
+        barrier();
+        CTRL->state = ST_PAUSED;
+
+        LEDS = 0x003u;
+
+    } else if (CTRL->state == ST_PAUSED) {
+
+        DSP_PCM_WR = CTRL->pcm_wr;
+
+        DSP_CONTROL = DSP_ENABLE;
+
+        CTRL->state = ST_PLAYING;
+
+        LEDS = 0x00Fu;
+    }
 }
 
 /* Reinicio inicial: debe ejecutarse antes de iniciar la aplicación HPS. */
@@ -251,6 +372,7 @@ int main(void)
     DSP_PCM_WR = DSP_PCM_RD;
     initialize_shared_memory();
     display_time(0);
+    buttons_setup();
 
     /* LED0: firmware listo, esperando Linux. */
     LEDS = 1u;
@@ -262,6 +384,7 @@ int main(void)
             continue;
 
         process_command();
+        process_buttons();
 
         /* Actualizar reproducción aproximadamente cada 1 ms. */
         uint32_t now = MTIME;
