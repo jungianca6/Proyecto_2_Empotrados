@@ -507,9 +507,29 @@ static void update_playback(void)
      * Esperamos hasta consumir el último bloque.
      */
     if ((CTRL->hps_flags & HPS_FLAG_EOF) && rd == wr) {
-        stop_dsp();
-        CTRL->state = ST_STOPPED;
-        LEDS = 0x055u;
+
+        barrier();
+
+        /* Confirmar que no quedan muestras pendientes. */
+        if (rd != CTRL->pcm_wr)
+            return;
+
+        /* Esperar operaciones pendientes entre HPS y Nios V. */
+        if (CTRL->evt_seq != CTRL->evt_ack ||
+            CTRL->cmd_seq != CTRL->ack_seq)
+            return;
+
+        /* Stop tiene prioridad sobre el avance automatico. */
+        if ((SWITCHES & SW_STOP) || CTRL->track_count == 0u) {
+            request_stop();
+            return;
+        }
+
+        /* Reproduccion continua y circular. */
+        uint32_t next =
+            (CTRL->track_idx + 1u) % CTRL->track_count;
+
+        request_track(next);
     }
 }
 
