@@ -5,6 +5,7 @@
 
 #define MTIME       REG32(0x00020000u)
 #define LEDS        REG32(0x00020040u)
+#define HEX_DISPLAY REG32(0x00020050u)
 #define SWITCHES    REG32(0x00020060u)
 #define DSP(off)    REG32(0x00020100u + (off))
 
@@ -36,6 +37,41 @@ void trap_report(uint32_t cause, uint32_t pc)
     LEDS = 0x200u;
 
     while (1) { }
+}
+
+/* Patrones de siete segmentos activos en bajo. */
+static const uint8_t hex_digits[10] = {
+    0x40, /* 0 */
+    0x79, /* 1 */
+    0x24, /* 2 */
+    0x30, /* 3 */
+    0x19, /* 4 */
+    0x12, /* 5 */
+    0x02, /* 6 */
+    0x78, /* 7 */
+    0x00, /* 8 */
+    0x10  /* 9 */
+};
+
+/* Mostrar tiempo de reproduccion en formato MM:SS. */
+static void display_time(uint32_t elapsed)
+{
+    if (elapsed > 5999u)
+        elapsed = 5999u;
+
+    uint32_t minutes = elapsed / 60u;
+    uint32_t seconds = elapsed % 60u;
+
+    uint32_t m10 = minutes / 10u;
+    uint32_t m1  = minutes % 10u;
+    uint32_t s10 = seconds / 10u;
+    uint32_t s1  = seconds % 10u;
+
+    HEX_DISPLAY =
+        ((uint32_t)hex_digits[m10] << 21) |
+        ((uint32_t)hex_digits[m1]  << 14) |
+        ((uint32_t)hex_digits[s10] << 7)  |
+        ((uint32_t)hex_digits[s1]);
 }
 
 static void stop_dsp(void)
@@ -73,6 +109,8 @@ static void request_first_track(void)
     CTRL->pcm_wr = rd;
     CTRL->track_idx = 0;
     CTRL->state = ST_LOADING;
+    CTRL->elapsed_sec = 0;
+    display_time(0);
     CTRL->hps_flags = 0;
 
     CTRL->evt = EVT_REQ_LOAD;
@@ -183,8 +221,10 @@ static void update_playback(void)
     CTRL->pcm_rd = rd;
 
     uint32_t rate = CTRL->sample_rate;
-    if (rate != 0)
+    if (rate != 0) {
         CTRL->elapsed_sec = DSP_COUNT / rate;
+        display_time(CTRL->elapsed_sec);
+    }
 
     /*
      * EOF solo significa que Linux terminó de escribir.
@@ -210,6 +250,7 @@ int main(void)
 
     DSP_PCM_WR = DSP_PCM_RD;
     initialize_shared_memory();
+    display_time(0);
 
     /* LED0: firmware listo, esperando Linux. */
     LEDS = 1u;
