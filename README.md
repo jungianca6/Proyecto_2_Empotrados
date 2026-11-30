@@ -390,3 +390,8 @@ bash src/scripts/nios/download.sh src/sw/niosv_wav/out/wav_bridge.elf
   
 # Diagrama de Arquitectura
 <img width="526" height="886" alt="Captura desde 2026-11-30 14-25-06" src="https://github.com/user-attachments/assets/3b5d5a36-bef1-4b96-aba9-4ee7904b33c5" />
+
+# Resultados 
+https://github.com/user-attachments/assets/ecb6b90a-07af-4359-bd10-827c31f9f2d8
+
+
