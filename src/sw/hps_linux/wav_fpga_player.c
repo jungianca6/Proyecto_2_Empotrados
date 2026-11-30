@@ -72,13 +72,18 @@ int main(int argc, char **argv)
         );
 
     /*
-     * Nios V debe haber inicializado CTRL_RAM
-     * antes de ejecutar este programa.
-     */
-    if (ctrl->magic != 0 ||
+    * Nios V debe haber inicializado CTRL_RAM.
+    * Se permite iniciar una nueva reproducción si
+    * el protocolo está detenido y no tiene operaciones
+    * ni muestras PCM pendientes.
+    */
+    if ((ctrl->magic != 0 &&
+        ctrl->magic != PLAYER_MAGIC) ||
         ctrl->pcm_size != PCM_RING_WORDS ||
         ctrl->state != ST_STOPPED ||
-        ctrl->cmd_seq != ctrl->ack_seq) {
+        ctrl->cmd_seq != ctrl->ack_seq ||
+        ctrl->evt_seq != ctrl->evt_ack ||
+        ctrl->pcm_wr != ctrl->pcm_rd) {
         fprintf(stderr,
                 "CTRL_RAM no presenta el estado inicial esperado.\n"
                 "magic=%08X size=%u state=%u\n",
