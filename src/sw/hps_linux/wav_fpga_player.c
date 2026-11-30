@@ -130,10 +130,7 @@ int main(int argc, char **argv)
         if (ctrl->state == ST_PLAYING)
             started = 1;
 
-        if (started && ctrl->state == ST_STOPPED) {
-            finished = 1;
-            break;
-        }
+        /* Permanecer disponible para reiniciar una pista. */
 
         if (!started && ticks >= 10000u) {
             fprintf(stderr,
@@ -154,6 +151,12 @@ int main(int argc, char **argv)
 
         sleep_ms(1);
     }
+
+    finished =
+        ctrl->state == ST_STOPPED &&
+        ctrl->evt_seq == ctrl->evt_ack &&
+        ctrl->cmd_seq == ctrl->ack_seq &&
+        ctrl->pcm_wr == ctrl->pcm_rd;
 
     hps_player_close(&player);
 

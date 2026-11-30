@@ -33,8 +33,11 @@ static void stop_track(hps_player_t *p)
 {
     close_track(p);
 
-    /* Solo se modifican campos propiedad del HPS. */
+    /* Descartar las muestras de la pista detenida. */
+    p->ctrl->pcm_wr = p->ctrl->pcm_rd;
     p->ctrl->hps_flags = 0;
+
+    __sync_synchronize();
 }
 
 /*

@@ -13,6 +13,7 @@
 #define KEY_PLAY_PAUSE 0x02u
 #define KEY_NEXT       0x04u
 #define KEY_PREVIOUS   0x08u
+#define SW_STOP        0x04u
 
 #define KEY_MASK \
     (KEY_PLAY_PAUSE | KEY_NEXT | KEY_PREVIOUS)
@@ -222,6 +223,27 @@ static void stop_dsp(void)
 
 static void request_track(uint32_t index);
 
+static void request_stop(void)
+{
+    stop_dsp();
+
+    uint32_t rd = DSP_PCM_RD;
+
+    DSP_PCM_WR = rd;
+    CTRL->pcm_rd = rd;
+    CTRL->elapsed_sec = 0;
+
+    display_time(0);
+
+    CTRL->state = ST_STOPPED;
+    CTRL->evt = EVT_REQ_STOP;
+
+    LEDS = 0x055u;
+
+    barrier();
+    CTRL->evt_seq++;
+}
+
 static void process_buttons(void)
 {
     uint32_t events;
@@ -247,6 +269,22 @@ static void process_buttons(void)
         CTRL->evt_seq != CTRL->evt_ack ||
         CTRL->cmd_seq != CTRL->ack_seq)
         return;
+
+    if (SWITCHES & SW_STOP) {
+        if (CTRL->state == ST_PLAYING ||
+            CTRL->state == ST_PAUSED)
+            request_stop();
+
+        return;
+    }
+
+    if (CTRL->state == ST_STOPPED) {
+        if ((events & KEY_PLAY_PAUSE) &&
+            CTRL->track_count > 0u)
+            request_track(CTRL->track_idx);
+
+        return;
+    }
 
     if (CTRL->state == ST_PLAYING ||
         CTRL->state == ST_PAUSED) {
