@@ -13,7 +13,8 @@ module HighPassFilter (
     function automatic logic signed [15:0] sat16(input logic signed [31:0] value);
         begin
             if (value > 32'sd32767) sat16 = 16'sh7fff;
-            else if (value < -32'sd32768) sat16 = -16'sd32768;
+            else if (value < -32'sd32768)
+                sat16 = 16'sh8000;
             else sat16 = value[15:0];
         end
     endfunction
