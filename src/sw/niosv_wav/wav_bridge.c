@@ -5,6 +5,7 @@
 
 #define MTIME       REG32(0x00020000u)
 #define LEDS        REG32(0x00020040u)
+#define SWITCHES    REG32(0x00020060u)
 #define DSP(off)    REG32(0x00020100u + (off))
 
 #define DSP_CONTROL DSP(0x00)
@@ -97,7 +98,10 @@ static void start_track(void)
     stop_dsp();
 
     DSP_RATE = rate;
-    DSP_FILTER = 0;   /* Bypass inicial */
+    uint32_t filter = SWITCHES & 0x03u;
+
+    DSP_FILTER = filter;
+    CTRL->filter = filter;
     DSP_VOLUME = 256;
 
     DSP_PCM_WR = wr;
@@ -154,6 +158,15 @@ static void update_playback(void)
 {
     if (CTRL->state != ST_PLAYING)
         return;
+
+    /* Seleccion dinamica mediante SW1 y SW0. */
+    uint32_t filter = SWITCHES & 0x03u;
+
+    if (filter != CTRL->filter) {
+        DSP_FILTER = filter;
+        barrier();
+        CTRL->filter = filter;
+    }
 
     /*
      * El DSP solo debe conocer muestras ya publicadas por Linux.
