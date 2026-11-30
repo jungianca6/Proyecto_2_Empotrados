@@ -24,6 +24,18 @@
 #define DSP_VOLUME  DSP(0x28)
 #define DSP_ID      DSP(0x2C)
 
+#define ADC_START   REG32(0x00020200u)
+#define ADC_AUTO    REG32(0x00020204u)
+#define ADC_CH7     REG32(0x0002021Cu)
+
+#define ADC_MASK    0x0FFFu
+#define ADC_MIN     3100u
+#define ADC_MAX     4095u
+
+static uint32_t current_volume = 0u;
+static uint32_t adc_tick = 0u;
+static uint32_t adc_pending = 0u;
+
 #define CTRL ((volatile player_ctrl_t *)NIOSV_CTRL_RAM_BASE)
 
 #define DSP_ENABLE 1u
@@ -32,6 +44,58 @@
 static void barrier(void)
 {
     __asm__ volatile ("fence iorw, iorw" ::: "memory");
+}
+
+static void adc_setup(void)
+{
+    ADC_AUTO = 0u;
+    ADC_START = 1u;
+
+    barrier();
+
+    adc_tick = MTIME;
+    adc_pending = 1u;
+}
+
+static void update_volume(void)
+{
+    uint32_t now = MTIME;
+
+    if (adc_pending) {
+
+        /* Esperar 10 ms por la conversion. */
+        if ((uint32_t)(now - adc_tick) < 500000u)
+            return;
+
+        uint32_t raw = ADC_CH7 & ADC_MASK;
+        uint32_t volume;
+
+        if (raw >= ADC_MAX)
+            volume = 0u;
+        else if (raw <= ADC_MIN)
+            volume = 256u;
+        else
+            volume = ((ADC_MAX - raw) * 256u)
+                   / (ADC_MAX - ADC_MIN);
+
+        if (volume != current_volume) {
+            current_volume = volume;
+            DSP_VOLUME = volume;
+        }
+
+        adc_pending = 0u;
+        adc_tick = now;
+
+    } else {
+
+        if ((uint32_t)(now - adc_tick) >= 500000u) {
+            ADC_START = 1u;
+            barrier();
+
+            adc_pending = 1u;
+            adc_tick = now;
+        }
+    }
 }
 
 /* La rutina de arranque existente llama a esta función ante una trampa. */
@@ -261,7 +325,7 @@ static void start_track(void)
 
     DSP_FILTER = filter;
     CTRL->filter = filter;
-    DSP_VOLUME = 256;
+    DSP_VOLUME = current_volume;
 
     DSP_PCM_WR = wr;
 
@@ -373,6 +437,7 @@ int main(void)
     initialize_shared_memory();
     display_time(0);
     buttons_setup();
+    adc_setup();
 
     /* LED0: firmware listo, esperando Linux. */
     LEDS = 1u;
@@ -391,6 +456,8 @@ int main(void)
 
         if ((uint32_t)(now - last_tick) >= 50000u) {
             last_tick = now;
+
+            update_volume();
             update_playback();
         }
     }

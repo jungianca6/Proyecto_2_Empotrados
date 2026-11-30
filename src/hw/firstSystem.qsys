@@ -281,8 +281,8 @@
   <parameter name="AUTO_CLK_CLOCK_RATE" value="50000000" />
   <parameter name="AUTO_DEVICE_FAMILY" value="Cyclone V" />
   <parameter name="board" value="DE1-SoC" />
-  <parameter name="board_rev" value="Autodetect" />
-  <parameter name="numch_" value="1" />
+  <parameter name="board_rev" value="F or newer" />
+  <parameter name="numch_" value="8" />
   <parameter name="sclk_freq" value="12.5" />
  </module>
  <module name="CLK" kind="clock_source" version="25.1" enabled="1">
