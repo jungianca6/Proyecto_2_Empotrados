@@ -30,12 +30,17 @@ static void sleep_ms(long ms)
 
 int main(int argc, char **argv)
 {
-    if (argc != 2) {
-        fprintf(stderr, "Uso: %s archivo.wav\n", argv[0]);
+    if (argc < 2) {
+        fprintf(stderr,
+                "Uso: %s archivo1.wav [archivo2.wav ...]\n",
+                argv[0]);
         return 1;
     }
 
-    const char *tracks[] = {argv[1]};
+    const char *const *tracks =
+        (const char *const *)(argv + 1);
+
+    size_t track_count = (size_t)(argc - 1);
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
@@ -99,7 +104,7 @@ int main(int argc, char **argv)
     hps_player_t player;
 
     if (hps_player_init(
-            &player, ctrl, pcm, tracks, 1) != 0) {
+        &player, ctrl, pcm, tracks, track_count) != 0) {
         fprintf(stderr, "Error al iniciar HPS player\n");
         munmap(map, BRIDGE_SIZE);
         close(fd);
@@ -107,7 +112,12 @@ int main(int argc, char **argv)
     }
 
     printf("HPS player iniciado\n");
-    printf("Archivo: %s\n", argv[1]);
+    printf("Canciones disponibles: %zu\n", track_count);
+
+    for (size_t i = 0; i < track_count; ++i) {
+        printf("[%zu] %s\n", i + 1, tracks[i]);
+    }
+
     fflush(stdout);
 
     int started = 0;
@@ -132,11 +142,13 @@ int main(int argc, char **argv)
         }
 
         if (++ticks % 1000u == 0) {
-            printf("state=%u wr=%u rd=%u elapsed=%u\n",
-                   (unsigned)ctrl->state,
-                   (unsigned)ctrl->pcm_wr,
-                   (unsigned)ctrl->pcm_rd,
-                   (unsigned)ctrl->elapsed_sec);
+            printf("track=%u/%u state=%u wr=%u rd=%u elapsed=%u\n",
+                  (unsigned)(ctrl->track_idx + 1u),
+                  (unsigned)ctrl->track_count,
+                  (unsigned)ctrl->state,
+                  (unsigned)ctrl->pcm_wr,
+                  (unsigned)ctrl->pcm_rd,
+                  (unsigned)ctrl->elapsed_sec);
             fflush(stdout);
         }
 

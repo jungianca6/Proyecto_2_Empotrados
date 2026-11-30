@@ -11,6 +11,11 @@
 #define BTN_EDGE     REG32(0x0002007Cu)
 
 #define KEY_PLAY_PAUSE 0x02u
+#define KEY_NEXT       0x04u
+#define KEY_PREVIOUS   0x08u
+
+#define KEY_MASK \
+    (KEY_PLAY_PAUSE | KEY_NEXT | KEY_PREVIOUS)
 #define BUTTON_IRQ_CAUSE 0x80000010u
 
 #define DSP(off)    REG32(0x00020100u + (off))
@@ -137,7 +142,7 @@ player_irq_handler(void)
 
     /* Antirrebote de 50 ms. */
     if ((uint32_t)(now - last_button_tick) >= 2500000u) {
-        button_events |= captured & KEY_PLAY_PAUSE;
+        button_events |= captured & KEY_MASK;
         last_button_tick = now;
     }
 }
@@ -158,7 +163,7 @@ static void buttons_setup(void)
         "csrw mtvec, %0" :: "r"(handler) : "memory"
     );
 
-    BTN_IRQ_MASK = KEY_PLAY_PAUSE;
+    BTN_IRQ_MASK = KEY_MASK;
 
     uint32_t irq_mask = 1u << 16;
 
@@ -215,6 +220,8 @@ static void stop_dsp(void)
     while ((uint32_t)(MTIME - t0) < 50000u) { }
 }
 
+static void request_track(uint32_t index);
+
 static void process_buttons(void)
 {
     uint32_t events;
@@ -235,9 +242,41 @@ static void process_buttons(void)
         __asm__ volatile ("csrsi mstatus, 8" ::: "memory");
     }
 
-    if (!(events & KEY_PLAY_PAUSE))
+    /* No cambiar de pista durante una carga pendiente. */
+    if (CTRL->state == ST_LOADING ||
+        CTRL->evt_seq != CTRL->evt_ack ||
+        CTRL->cmd_seq != CTRL->ack_seq)
         return;
 
+    if (CTRL->state == ST_PLAYING ||
+        CTRL->state == ST_PAUSED) {
+
+        uint32_t count = CTRL->track_count;
+        uint32_t index = CTRL->track_idx;
+
+        if (count > 0u) {
+
+            if (events & KEY_NEXT) {
+
+                uint32_t next = (index + 1u) % count;
+
+                request_track(next);
+                return;
+            }
+
+            if (events & KEY_PREVIOUS) {
+
+                uint32_t previous =
+                    (index == 0u) ? count - 1u : index - 1u;
+
+                request_track(previous);
+                return;
+            }
+        }
+    }
+
+    if (!(events & KEY_PLAY_PAUSE))
+        return;
     if (CTRL->state == ST_PLAYING) {
 
         stop_dsp();
@@ -284,23 +323,37 @@ static void initialize_shared_memory(void)
     barrier();
 }
 
-static void request_first_track(void)
+static void request_track(uint32_t index)
 {
+    if (index >= CTRL->track_count)
+        return;
+
+    /* No sobrescribir operaciones pendientes. */
+    if (CTRL->evt_seq != CTRL->evt_ack ||
+        CTRL->cmd_seq != CTRL->ack_seq)
+        return;
+
+    /* Detener el consumo de muestras de la pista anterior. */
     stop_dsp();
 
     uint32_t rd = DSP_PCM_RD;
 
+    DSP_PCM_WR = rd;
     CTRL->pcm_rd = rd;
-    CTRL->pcm_wr = rd;
-    CTRL->track_idx = 0;
+
+    CTRL->track_idx = index;
     CTRL->state = ST_LOADING;
     CTRL->elapsed_sec = 0;
-    display_time(0);
-    CTRL->hps_flags = 0;
 
+    display_time(0);
+
+    LEDS = 0x007u;
+
+    /* Solicitar al HPS la nueva pista. */
     CTRL->evt = EVT_REQ_LOAD;
 
     barrier();
+
     CTRL->evt_seq++;
 }
 
@@ -361,7 +414,7 @@ static void process_command(void)
              */
             CTRL->ack_seq = seq;
             barrier();
-            request_first_track();
+            request_track(0u);
             return;
         }
     } else if (cmd == CMD_TRACK_READY) {
