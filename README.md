@@ -1,3 +1,4 @@
+
 # Proyecto II: Co-diseño Hardware/Software de SoC con Hardware Personalizado para Reproductor de Audio Avanzado
 
 ## 1. Información General
@@ -386,3 +387,6 @@ bash src/scripts/nios/download.sh src/sw/niosv_wav/out/wav_bridge.elf
 - Latencias de botones, filtros y transición entre pistas pendientes de medición formal.
 - Metadatos en interfaz externa pendientes. ADC funcional con calibración experimental; modelo exacto indicado por el enunciado no confirmado.
 - Esta guía recopila los comandos de las sesiones de desarrollo; no se ha ejecutado una reconstrucción completa desde un clon limpio. El servicio instalado en Linux HPS y la configuración de U-Boot deben conservarse o reproducirse al preparar otra tarjeta.
+  
+# Diagrama de Arquitectura
+<img width="526" height="886" alt="Captura desde 2026-11-30 14-25-06" src="https://github.com/user-attachments/assets/3b5d5a36-bef1-4b96-aba9-4ee7904b33c5" />
