@@ -5,7 +5,7 @@
 * **Escuela:** Ingeniería en Computadores
 * **Curso:** CE-1113 Sistemas Empotrados
 * **Profesor:** Dr.-Ing. Jeferson González Gómez
-* **Fecha de entrega:** 2 de diciembre, 2026
+* **Fecha de entrega:** 30 de noviembre, 2026
 * **Equipo:** Giancarlo Vega, Bryan Feng, Alisson Redondo, Sebastian Chaves
 
 ## 2. Descripción del Proyecto
@@ -14,7 +14,11 @@ El proyecto consiste en el co-diseño hardware/software de un SoC avanzado para 
 
 ## 3. Estructura Organizativa (Roles)
 
-Por definir
+* **Giancarlo Vega:** Entorno de Quartus, control de reproducción de los botones, configuración de Platform Designer.
+* **Bryan Feng:** NIOS, HPS, implementación inicial de PCM.
+* **Alisson Redondo:** Boot de linux, acceso a las canciones de la tarjeta SD, implementación completa
+* **Sebastian Chaves:** Códec del audio, filtros iniciales y el ADC del volumen. 
+
 
 ## 4. Matriz de Requerimientos
 
